@@ -1,3 +1,4 @@
+from dataclasses import replace
 from datetime import datetime, timezone
 
 from cloudwatch_signoz.aws import AwsTargetClient, Instance
@@ -8,7 +9,8 @@ from cloudwatch_signoz.service import CollectorService
 import pytest
 
 
-def test_ebs_daily_cpu_hourly_and_failed_send_is_retried(monkeypatch):
+@pytest.mark.parametrize("ebs_hours", [1, 24])
+def test_ebs_schedule_and_failed_send_is_retried(monkeypatch, ebs_hours):
     now = [0.0]
     monkeypatch.setattr("cloudwatch_signoz.service.time.monotonic", lambda: now[0])
     calls = []
@@ -33,15 +35,16 @@ def test_ebs_daily_cpu_hourly_and_failed_send_is_retried(monkeypatch):
 
     sink = Sink()
     cfg = Config((Target("123", "sa-east-1"),), "https://example.com", "secret")
+    cfg = replace(cfg, ebs_interval_seconds=ebs_hours * 3600)
     service = CollectorService(cfg, Client, sink)
     both = ("CPUCreditBalance", "EBSIOBalance%")
     service.run_once()
     assert calls[-1] == both
-    for hour in range(1, 24):
+    for hour in range(1, ebs_hours):
         now[0] = hour * 3600
         service.run_once()
         assert calls[-1] == ("CPUCreditBalance",)
-    now[0] = 86400
+    now[0] = ebs_hours * 3600
     sink.fail = True
     with pytest.raises(RuntimeError):
         service.run_once()
@@ -52,7 +55,44 @@ def test_ebs_daily_cpu_hourly_and_failed_send_is_retried(monkeypatch):
     assert calls[-1] == both
     now[0] += 3600
     service.run_once()
-    assert calls[-1] == ("CPUCreditBalance",)
+    assert calls[-1] == (both if ebs_hours == 1 else ("CPUCreditBalance",))
+
+
+def test_default_schedule_collects_ebs_between_cpu_cycles(monkeypatch):
+    now = [0.0]
+    monkeypatch.setattr("cloudwatch_signoz.service.time.monotonic", lambda: now[0])
+    calls = []
+
+    class Client:
+        def __init__(self, target):
+            self.target = target
+
+        def discover_instances(self):
+            return []
+
+        def collect(self, instances, lookback, metrics):
+            calls.append((now[0], metrics))
+            return []
+
+    class Sink:
+        def send(self, samples):
+            pass
+
+    class Stop:
+        def is_set(self):
+            return now[0] >= 5400
+
+        def wait(self, seconds):
+            now[0] += seconds
+
+    cfg = Config((Target("123", "sa-east-1"),), "https://example.com", "secret")
+    CollectorService(cfg, Client, Sink()).run_forever(Stop())
+
+    assert calls == [
+        (0, ("CPUCreditBalance", "EBSIOBalance%")),
+        (1800, ("EBSIOBalance%",)),
+        (3600, ("CPUCreditBalance", "EBSIOBalance%")),
+    ]
 
 
 def test_batches_both_metrics_and_preserves_zero_without_inventing_missing_data():

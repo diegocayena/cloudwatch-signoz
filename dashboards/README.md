@@ -9,10 +9,10 @@ de 0 a 100. O histórico identifica as séries por nome, UserID, região e ID.
 
 Os cinco filtros são os mesmos do dashboard de CPU: conta, região, ID da
 instância, UserID e host.name. Selecione All para visualizar todos os alvos.
-A janela inicial é de 48 horas para acomodar a coleta diária e o atraso de
-publicação; para acompanhar vários dias, selecione 7 dias. A atualização visual
-é horária e não dispara consultas na AWS. Pontos e intervalos vazios são esperados
-com a coleta diária. Os valores não representam mínimos ou médias de 24 horas.
+A janela inicial de 48 horas mostra o histórico recente. Para acompanhar vários
+dias, selecione 7 dias. A atualização visual é horária e independente das
+consultas na AWS. O histórico exibe as amostras de EBS, coletadas a cada
+30 minutos por padrão.
 
 O coletor atualizado precisa ter enviado pelo menos uma amostra de EBS.
 Instâncias sem suporte ou sem dados não terão um valor artificial de zero.

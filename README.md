@@ -122,17 +122,15 @@ O coletor também consulta `AWS/EC2/EBSIOBalance%` e envia ao SigNoz como
 `aws.ec2.ebs_io_balance`, gauge em percentual de 0 a 100, com os mesmos atributos
 de conta, região, instância, `host.name` e `aws.ec2.tag.UserID`.
 A consulta usa `Average` e período de 300 segundos. EBS é consultado na primeira
-execução e depois a cada 24 horas por conta/região (`ebs_interval_seconds: 86400`).
-CPU continua no intervalo atual (`interval_seconds: 3600` por padrão).
-O agendamento de EBS é verificado em cada ciclo de CPU: se os intervalos não
-forem múltiplos, a consulta ocorre no primeiro ciclo após completar o prazo.
+execução e depois a cada 30 minutos por conta/região (`ebs_interval_seconds: 1800`).
+CPU é consultada a cada hora por padrão (`interval_seconds: 3600`).
+Os intervalos são independentes. Quando as duas coletas coincidem, o coletor
+agrupa as consultas.
 O relógio fica em memória; reiniciar o serviço ou executar `--once` coleta EBS
-novamente. Falhas de coleta ou envio permitem nova tentativa no próximo ciclo.
-Uma consulta sem dados também conta como executada, evitando consultar a cada
-hora instâncias que não suportam EBSIOBalance%.
-A coleta diária envia o saldo mais recente da janela de consulta, não a média
-nem o mínimo das últimas 24 horas. Use um período de pelo menos 26 horas para
-visualizar EBS no SigNoz, considerando o intervalo diário e o atraso das amostras.
+novamente. Em caso de falha, o coletor tenta novamente no próximo horário
+previsto para a métrica.
+Uma consulta sem dados também conta como executada. Cada coleta envia o saldo
+mais recente da janela de consulta.
 Essa métrica representa créditos de I/O EBS da instância e só está disponível
 nos tipos compatíveis. Ausência de dados não é convertida em zero.
 O escopo de descoberta continua sendo EC2 T-family; instâncias de outras
@@ -155,6 +153,6 @@ Esses atributos permitem os filtros solicitados na proposta. No SigNoz, crie um 
 métrica acima e um alerta conforme o limite operacional escolhido. Um limite universal não foi
 fixado: o impacto de saldo baixo depende do tipo e do modo de créditos (Standard/Unlimited).
 
-O serviço coleta e redescobre instâncias a cada hora, agrupa até 500 métricas por chamada do
+O serviço redescobre instâncias a cada hora e agrupa até 500 métricas por chamada do
 CloudWatch e consulta regiões em paralelo. Além dos saldos de créditos, não coleta utilização de CPU, memória ou disco. A janela de consulta
 é de duas horas para tolerar atrasos de publicação; somente a amostra mais recente é enviada.

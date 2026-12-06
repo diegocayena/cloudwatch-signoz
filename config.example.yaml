@@ -1,5 +1,5 @@
 interval_seconds: 3600
-ebs_interval_seconds: 86400
+ebs_interval_seconds: 1800
 discovery_interval_seconds: 3600
 lookback_seconds: 7200
 log_level: INFO

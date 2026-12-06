@@ -7,7 +7,7 @@
     "spec":  {
                  "display":  {
                                  "name":  "AWS EC2 - Créditos de I/O EBS",
-                                 "description":  "EBSIOBalance%: percentual de créditos de I/O EBS restantes. Coleta diária nas instâncias compatíveis. Ausência de dados não significa zero. Selecione All nos filtros."
+                                 "description":  "EBSIOBalance%: percentual de créditos de I/O EBS restantes. Coleta a cada 30 minutos por padrão nas instâncias compatíveis. Ausência de dados não significa zero. Selecione All nos filtros."
                              },
                  "duration":  "48h",
                  "refreshInterval":  "1h",
@@ -208,7 +208,7 @@
                                                 "spec":  {
                                                              "display":  {
                                                                              "name":  "Histórico de créditos de I/O por instância (%)",
-                                                                             "description":  "Pontos observados na coleta diária. Não representa todas as oscilações entre coletas. Use 7 dias para acompanhar a evolução. Nome e UserID aparecem na legenda."
+                                                                             "description":  "Pontos observados na coleta de EBS. Não representa todas as oscilações entre coletas. Use 7 dias para acompanhar a evolução. Nome e UserID aparecem na legenda."
                                                                          },
                                                              "plugin":  {
                                                                             "kind":  "signoz/TimeSeriesPanel",
