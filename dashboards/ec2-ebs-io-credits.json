@@ -109,6 +109,114 @@
                                    }
                                ],
                  "panels":  {
+                                "recovered-balances": {
+                                    "kind": "Panel",
+                                    "spec": {
+                                        "display": {
+                                            "name": "Instâncias com créditos de I/O EBS recuperados",
+                                            "description": "Última recuperação observada por instância no período, no horário de São Paulo. A consulta verifica até sete dias anteriores ao início do período para identificar a amostra abaixo de 20%."
+                                        },
+                                        "plugin": {
+                                            "kind": "signoz/TablePanel",
+                                            "spec": {
+                                                "visualization": {
+                                                    "timePreference": "global_time"
+                                                },
+                                                "formatting": {
+                                                    "columnUnits": {
+                                                        "balance": "percent"
+                                                    },
+                                                    "decimalPrecision": "2"
+                                                }
+                                            }
+                                        },
+                                        "queries": [
+                                            {
+                                                "kind": "scalar",
+                                                "spec": {
+                                                    "plugin": {
+                                                        "kind": "signoz/ClickHouseSQL",
+                                                        "spec": {
+                                                            "name": "A",
+                                                            "query": "WITH\n    greatest(toInt64($start_timestamp_ms) - 604800000, 0) AS lookback_start,\n    samples AS (\n        SELECT account_id, region, instance_id,\n               s.unix_milli AS observed_at,\n               max(s.value) AS balance,\n               argMax(tuple(host_name, user_id), tuple(s.value, host_name, user_id)) AS instance_tags\n        FROM signoz_metrics.distributed_samples_v4 AS s\n        GLOBAL ANY INNER JOIN (\n            SELECT DISTINCT env, fingerprint,\n                   JSONExtractString(labels, 'cloud.account.id') AS account_id,\n                   JSONExtractString(labels, 'cloud.region') AS region,\n                   JSONExtractString(labels, 'host.id') AS instance_id,\n                   JSONExtractString(labels, 'host.name') AS host_name,\n                   JSONExtractString(labels, 'aws.ec2.tag.UserID') AS user_id\n            FROM signoz_metrics.distributed_time_series_v4_1day\n            WHERE metric_name = 'aws.ec2.ebs_io_balance'\n              AND temporality = 'Unspecified'\n              AND unix_milli BETWEEN intDiv(lookback_start, 86400000) * 86400000 AND $end_timestamp_ms\n              AND ('__all__' IN $cloud.account.id OR account_id IN $cloud.account.id)\n              AND ('__all__' IN $cloud.region OR region IN $cloud.region)\n              AND ('__all__' IN $host.id OR instance_id IN $host.id)\n              AND ('__all__' IN $host.name OR host_name IN $host.name)\n              AND ('__all__' IN $aws.ec2.tag.UserID OR user_id IN $aws.ec2.tag.UserID)\n        ) AS series ON s.env = series.env AND s.fingerprint = series.fingerprint\n        WHERE s.metric_name = 'aws.ec2.ebs_io_balance'\n          AND s.temporality = 'Unspecified'\n          AND s.unix_milli BETWEEN lookback_start AND $end_timestamp_ms\n          AND isFinite(s.value)\n          AND instance_id != ''\n        GROUP BY account_id, region, instance_id, observed_at\n    ),\n    transitions AS (\n        SELECT *,\n               lagInFrame(balance, 1, toFloat64(20)) OVER (\n                   PARTITION BY account_id, region, instance_id\n                   ORDER BY observed_at\n                   ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW\n               ) AS previous_balance\n        FROM samples\n    ),\n    recoveries AS (\n        SELECT account_id, region, instance_id,\n               max(observed_at) AS recovered_at,\n               argMax(tuple(balance, instance_tags), observed_at) AS recovery\n        FROM transitions\n        WHERE observed_at >= $start_timestamp_ms\n          AND previous_balance < 20 AND balance >= 20\n        GROUP BY account_id, region, instance_id\n    )\nSELECT account_id, region, instance_id,\n       tupleElement(tupleElement(recovery, 2), 1) AS host_name, tupleElement(tupleElement(recovery, 2), 2) AS user_id,\n       tupleElement(recovery, 1) AS balance,\n       formatDateTime(fromUnixTimestamp64Milli(recovered_at), '%Y-%m-%d %H:%i:%S', 'America/Sao_Paulo') AS recovered_at_brt\nFROM recoveries\nORDER BY recovered_at DESC, account_id, region, instance_id"
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        ]
+                                    }
+                                },
+                                "low-balances": {
+                                    "kind": "Panel",
+                                    "spec": {
+                                        "display": {
+                                            "name": "Instâncias com créditos de I/O EBS abaixo de 20%",
+                                            "description": "Último saldo por instância no período selecionado, do menor para o maior."
+                                        },
+                                        "plugin": {
+                                            "kind": "signoz/TablePanel",
+                                            "spec": {
+                                                "visualization": {
+                                                    "timePreference": "global_time"
+                                                },
+                                                "formatting": {
+                                                    "columnUnits": {
+                                                        "balance": "percent"
+                                                    },
+                                                    "decimalPrecision": "2"
+                                                }
+                                            }
+                                        },
+                                        "queries": [
+                                            {
+                                                "kind": "scalar",
+                                                "spec": {
+                                                    "plugin": {
+                                                        "kind": "signoz/ClickHouseSQL",
+                                                        "spec": {
+                                                            "name": "A",
+                                                            "query": "WITH latest_balances AS (\n    SELECT account_id, region, instance_id,\n           argMax(host_name, tuple(s.unix_milli, s.value)) AS latest_host_name,\n           argMax(user_id, tuple(s.unix_milli, s.value)) AS latest_user_id,\n           argMax(s.value, tuple(s.unix_milli, s.value)) AS balance\n    FROM signoz_metrics.distributed_samples_v4 AS s\n    GLOBAL ANY INNER JOIN (\n        SELECT DISTINCT env, fingerprint,\n               JSONExtractString(labels, 'cloud.account.id') AS account_id,\n               JSONExtractString(labels, 'cloud.region') AS region,\n               JSONExtractString(labels, 'host.id') AS instance_id,\n               JSONExtractString(labels, 'host.name') AS host_name,\n               JSONExtractString(labels, 'aws.ec2.tag.UserID') AS user_id\n        FROM signoz_metrics.distributed_time_series_v4_1day\n        WHERE metric_name = 'aws.ec2.ebs_io_balance'\n          AND temporality = 'Unspecified'\n          AND unix_milli BETWEEN intDiv($start_timestamp_ms, 86400000) * 86400000 AND $end_timestamp_ms\n          AND ('__all__' IN $cloud.account.id OR account_id IN $cloud.account.id)\n          AND ('__all__' IN $cloud.region OR region IN $cloud.region)\n          AND ('__all__' IN $host.id OR instance_id IN $host.id)\n          AND ('__all__' IN $host.name OR host_name IN $host.name)\n          AND ('__all__' IN $aws.ec2.tag.UserID OR user_id IN $aws.ec2.tag.UserID)\n    ) AS series ON s.env = series.env AND s.fingerprint = series.fingerprint\n    WHERE s.metric_name = 'aws.ec2.ebs_io_balance'\n      AND s.temporality = 'Unspecified'\n      AND s.unix_milli BETWEEN $start_timestamp_ms AND $end_timestamp_ms\n      AND isFinite(s.value)\n      AND instance_id != ''\n    GROUP BY account_id, region, instance_id\n)\nSELECT account_id, region, instance_id, latest_host_name AS host_name, latest_user_id AS user_id, balance\nFROM latest_balances\nWHERE balance < 20\nORDER BY balance ASC, account_id, region, instance_id"
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        ]
+                                    }
+                                },
+                                "low-balance-count": {
+                                    "kind": "Panel",
+                                    "spec": {
+                                        "display": {
+                                            "name": "Instâncias abaixo de 20%",
+                                            "description": "Total de instâncias com último saldo de I/O EBS inferior a 20% no período selecionado."
+                                        },
+                                        "plugin": {
+                                            "kind": "signoz/NumberPanel",
+                                            "spec": {
+                                                "visualization": {
+                                                    "timePreference": "global_time"
+                                                },
+                                                "formatting": {
+                                                    "decimalPrecision": "0"
+                                                }
+                                            }
+                                        },
+                                        "queries": [
+                                            {
+                                                "kind": "scalar",
+                                                "spec": {
+                                                    "plugin": {
+                                                        "kind": "signoz/ClickHouseSQL",
+                                                        "spec": {
+                                                            "name": "A",
+                                                            "query": "WITH latest_balances AS (\n    SELECT account_id, region, instance_id,\n           argMax(host_name, tuple(s.unix_milli, s.value)) AS latest_host_name,\n           argMax(user_id, tuple(s.unix_milli, s.value)) AS latest_user_id,\n           argMax(s.value, tuple(s.unix_milli, s.value)) AS balance\n    FROM signoz_metrics.distributed_samples_v4 AS s\n    GLOBAL ANY INNER JOIN (\n        SELECT DISTINCT env, fingerprint,\n               JSONExtractString(labels, 'cloud.account.id') AS account_id,\n               JSONExtractString(labels, 'cloud.region') AS region,\n               JSONExtractString(labels, 'host.id') AS instance_id,\n               JSONExtractString(labels, 'host.name') AS host_name,\n               JSONExtractString(labels, 'aws.ec2.tag.UserID') AS user_id\n        FROM signoz_metrics.distributed_time_series_v4_1day\n        WHERE metric_name = 'aws.ec2.ebs_io_balance'\n          AND temporality = 'Unspecified'\n          AND unix_milli BETWEEN intDiv($start_timestamp_ms, 86400000) * 86400000 AND $end_timestamp_ms\n          AND ('__all__' IN $cloud.account.id OR account_id IN $cloud.account.id)\n          AND ('__all__' IN $cloud.region OR region IN $cloud.region)\n          AND ('__all__' IN $host.id OR instance_id IN $host.id)\n          AND ('__all__' IN $host.name OR host_name IN $host.name)\n          AND ('__all__' IN $aws.ec2.tag.UserID OR user_id IN $aws.ec2.tag.UserID)\n    ) AS series ON s.env = series.env AND s.fingerprint = series.fingerprint\n    WHERE s.metric_name = 'aws.ec2.ebs_io_balance'\n      AND s.temporality = 'Unspecified'\n      AND s.unix_milli BETWEEN $start_timestamp_ms AND $end_timestamp_ms\n      AND isFinite(s.value)\n      AND instance_id != ''\n    GROUP BY account_id, region, instance_id\n)\nSELECT toFloat64(count()) AS value\nFROM latest_balances\nWHERE balance < 20"
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        ]
+                                    }
+                                },
                                 "balances":  {
                                                  "kind":  "Panel",
                                                  "spec":  {
@@ -393,8 +501,35 @@
                                                               },
                                                   "items":  [
                                                                 {
+                                                                    "x": 0,
+                                                                    "y": 0,
+                                                                    "width": 9,
+                                                                    "height": 8,
+                                                                    "content": {
+                                                                        "$ref": "#/spec/panels/low-balances"
+                                                                    }
+                                                                },
+                                                                {
+                                                                    "x": 9,
+                                                                    "y": 0,
+                                                                    "width": 3,
+                                                                    "height": 8,
+                                                                    "content": {
+                                                                        "$ref": "#/spec/panels/low-balance-count"
+                                                                    }
+                                                                },
+                                                                {
+                                                                    "x": 0,
+                                                                    "y": 8,
+                                                                    "width": 12,
+                                                                    "height": 8,
+                                                                    "content": {
+                                                                        "$ref": "#/spec/panels/recovered-balances"
+                                                                    }
+                                                                },
+                                                                {
                                                                     "x":  0,
-                                                                    "y":  0,
+                                                                    "y":  16,
                                                                     "width":  12,
                                                                     "height":  8,
                                                                     "content":  {
@@ -403,7 +538,7 @@
                                                                 },
                                                                 {
                                                                     "x":  0,
-                                                                    "y":  8,
+                                                                    "y":  24,
                                                                     "width":  12,
                                                                     "height":  6,
                                                                     "content":  {
@@ -412,7 +547,7 @@
                                                                 },
                                                                 {
                                                                     "x":  0,
-                                                                    "y":  14,
+                                                                    "y":  30,
                                                                     "width":  12,
                                                                     "height":  6,
                                                                     "content":  {
