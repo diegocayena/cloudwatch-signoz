@@ -6,6 +6,7 @@ import signal
 import threading
 
 from .config import load_config
+from .restart import EbsRestart
 from .service import CollectorService
 from .telemetry import configure_telemetry
 
@@ -23,6 +24,7 @@ def main() -> None:
     telemetry = configure_telemetry(config)
     stop = threading.Event()
     previous_handlers = {}
+    restart_thread = None
     for sig in (signal.SIGTERM, signal.SIGINT):
         previous_handlers[sig] = signal.signal(sig, lambda *_: stop.set())
     try:
@@ -31,8 +33,15 @@ def main() -> None:
         if args.once:
             service.run_once()
         else:
+            if config.ebs_restart_enabled:
+                restart = EbsRestart(config.ebs_restart_state_path, service.clients, service.signoz)
+                restart_thread = threading.Thread(target=restart.run, args=(stop,), name="ebs-restart")
+                restart_thread.start()
             service.run_forever(stop)
     finally:
+        stop.set()
+        if restart_thread is not None:
+            restart_thread.join()
         telemetry.shutdown()
         for sig, handler in previous_handlers.items():
             signal.signal(sig, handler)

@@ -1,5 +1,21 @@
 # Dashboards de créditos EC2
 
+## Stop/start por créditos de I/O EBS
+
+Importe [ec2-ebs-restarts.json](ec2-ebs-restarts.json) em **Dashboards → New
+dashboard → Import JSON**. O painel lista os resultados reportados pelo
+coletor nas últimas 24 horas por padrão, com horário de Brasília, nome,
+UserID, ID da instância, conta, região e tipo. A tabela de resumo mostra
+quantas operações e instâncias distintas aparecem por conta, região e resultado.
+
+Use o filtro **Resultado** para ver `success` (voltou a `running`) ou
+`failed` (falha encerrada). Nome e UserID podem ficar vazios quando as
+tags correspondentes estão ausentes. O dashboard é preenchido à medida
+que o coletor publica resultados em `aws.ec2.ebs_restart`.
+
+Para notificar a lista de máquinas reiniciadas, use a
+[regra de alerta](../alerts/README.md#stopstart-por-créditos-de-io-ebs).
+
 ## Créditos de I/O EBS
 
 Importe `ec2-ebs-io-credits.json` como um novo dashboard. Consulta

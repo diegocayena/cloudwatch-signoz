@@ -1,0 +1,6 @@
+Stop/start concluído por saldo de créditos de I/O do EBS de 20% ou menos.
+Host: $host.name
+UserID: $aws.ec2.tag.UserID
+Instância: $host.id ($aws.ec2.instance.type)
+Conta: $cloud.account.id
+Região: $cloud.region

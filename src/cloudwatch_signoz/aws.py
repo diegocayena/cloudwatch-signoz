@@ -13,6 +13,7 @@ from botocore.credentials import DeferredRefreshableCredentials
 from .config import Target
 
 T_FAMILY = re.compile(r"^t\d+[a-z]*\.")
+EBS_RESTART_TYPES = ("t3.micro", "t3a.micro")
 METRICS = {
     "CPUCreditBalance": ("aws.ec2.cpu_credit_balance", "{credit}", "EC2 CPU burst credits available"),
     "EBSIOBalance%": ("aws.ec2.ebs_io_balance", "%", "EC2 EBS I/O burst credits remaining (percent)"),
@@ -36,6 +37,7 @@ class Sample:
     value: float
     timestamp: datetime
     metric: str = "CPUCreditBalance"
+    restart_result: str = ""
 
 
 def _chunks(values: list[Instance], size: int) -> Iterable[list[Instance]]:
@@ -112,6 +114,27 @@ class AwsTargetClient:
                 params["NextToken"] = token
         return [replace(instance, cpu_credit_mode=credit_modes.get(instance.instance_id, ""))
                 for instance in instances]
+
+    def discover_restart_candidates(self) -> list[Instance]:
+        paginator = self.ec2.get_paginator("describe_instances")
+        instances = []
+        for page in paginator.paginate(Filters=[
+            {"Name": "instance-state-name", "Values": ["running"]},
+            {"Name": "instance-type", "Values": list(EBS_RESTART_TYPES)},
+            {"Name": "root-device-type", "Values": ["ebs"]},
+        ]):
+            for reservation in page["Reservations"]:
+                for item in reservation["Instances"]:
+                    tags = {tag["Key"]: tag["Value"] for tag in item.get("Tags", [])}
+                    instances.append(Instance(
+                        item["InstanceId"], item["InstanceType"], tags.get("Name", ""), tags.get("UserID", "")
+                    ))
+        return instances
+
+    def restart_instance_status(self, instance_id: str) -> tuple[str, str, str]:
+        response = self.ec2.describe_instances(InstanceIds=[instance_id])
+        item = response["Reservations"][0]["Instances"][0]
+        return item["State"]["Name"], item["InstanceType"], item["RootDeviceType"]
 
     def collect(
         self, instances: list[Instance], lookback_seconds: int,

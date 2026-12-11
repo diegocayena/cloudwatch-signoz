@@ -4,6 +4,10 @@ discovery_interval_seconds: 3600
 lookback_seconds: 7200
 log_level: INFO
 
+ebs_restart:
+  enabled: true
+  state_path: /var/lib/cloudwatch-signoz/ebs-restart.sqlite3
+
 signoz:
   endpoint: https://ingest.<REGION>.signoz.cloud:443
   ingestion_key: ${SIGNOZ_INGESTION_KEY}

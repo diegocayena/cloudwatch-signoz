@@ -96,6 +96,32 @@ python -m venv .venv
 SIGNOZ_INGESTION_KEY=... .venv/bin/cloudwatch-signoz --config config.yaml --once
 ```
 
+## Stop/start por créditos de I/O do EBS
+
+Ative `ebs_restart.enabled: true` no `config.yaml` em uso. O coletor inicia a
+checagem diariamente no minuto das **06:10 BRT (UTC−03:00)**. A rotina seleciona
+instâncias em execução dos tipos `t3.micro` e `t3a.micro` com a amostra mais
+recente de `EBSIOBalance%` entre 0% e 20%, inclusive, obtida nos últimos
+15 minutos. Novos comandos de stop só podem sair até 06:15 BRT. Se o coletor
+estiver desligado no minuto agendado, a seleção daquele dia é pulada.
+
+Aplique o bloco `AllowStopStartMicroInstances` de `iam-policy.json` à
+identidade que o coletor usa em cada conta. Para alvos com `role_arn`, aplique
+esse bloco à role assumida. A condição IAM restringe os dois tipos de
+instância diretamente.
+
+A rotina aguarda `stopped` antes de enviar o start e registra sucesso quando
+a instância retorna a `running`. O SQLite no volume `restart-state` guarda
+o progresso e permite retomar operações pendentes após reiniciar o coletor.
+Mantenha esse volume e use uma única réplica da rotina por conta/região.
+
+No SigNoz, use `aws.ec2.ebs_restart` e filtre `restart.result = success`
+para listar os reinícios concluídos por `aws.ec2.tag.UserID`, `host.id` e
+`host.name`. O nome vem da tag `Name` da instância, quando disponível.
+O valor `failed` identifica falhas encerradas. Erros durante tentativas de
+start aparecem nos logs, e a rotina continua tentando enquanto a instância
+estiver parada.
+
 ## AWS IAM
 
 O inventário consulta `DescribeInstanceCreditSpecifications` na EC2 e inclui

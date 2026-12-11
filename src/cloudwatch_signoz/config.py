@@ -27,6 +27,8 @@ class Config:
     request_timeout_seconds: int = 30
     log_level: str = "INFO"
     ebs_interval_seconds: int = 1800
+    ebs_restart_enabled: bool = False
+    ebs_restart_state_path: str = "/var/lib/cloudwatch-signoz/ebs-restart.sqlite3"
 
 
 def _env(value: Any) -> Any:
@@ -71,6 +73,10 @@ def load_config(path: str | Path) -> Config:
     if not endpoint or not key:
         raise ValueError("signoz.endpoint and signoz.ingestion_key are required")
     interval_seconds = int(raw.get("interval_seconds", 3600))
+    restart = raw.get("ebs_restart", {})
+    restart_enabled = restart.get("enabled", False)
+    if not isinstance(restart_enabled, bool):
+        raise ValueError("ebs_restart.enabled must be a boolean")
     cfg = Config(
         targets=targets,
         signoz_endpoint=endpoint,
@@ -81,6 +87,8 @@ def load_config(path: str | Path) -> Config:
         request_timeout_seconds=int(raw.get("request_timeout_seconds", 30)),
         log_level=str(raw.get("log_level", "INFO")),
         ebs_interval_seconds=int(raw.get("ebs_interval_seconds", 1800)),
+        ebs_restart_enabled=restart_enabled,
+        ebs_restart_state_path=str(restart.get("state_path", "/var/lib/cloudwatch-signoz/ebs-restart.sqlite3")),
     )
     if cfg.interval_seconds < 60:
         raise ValueError("interval_seconds must be at least 60")

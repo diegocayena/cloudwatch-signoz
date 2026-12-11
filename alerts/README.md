@@ -68,3 +68,26 @@ Referências:
 - https://signoz.io/docs/alerts-management/metrics-based-alerts/
 - https://signoz.io/docs/userguide/write-a-prom-query-with-new-format/
 - https://prometheus.io/docs/prometheus/latest/querying/functions/#aggregation_over_time
+
+## Stop/start por créditos de I/O EBS
+
+Crie um alerta de métricas chamado **EC2 - Máquinas reiniciadas por créditos
+de I/O EBS**. Selecione **PromQL** e use a consulta
+[ec2-ebs-restarted.promql](ec2-ebs-restarted.promql). A regra gera um resultado
+por máquina que voltou a `running`, usando o evento do coletor nas últimas
+30 minutos. Falhas encerradas aparecem no dashboard com o resultado `failed`.
+
+- Condição **Above 0**, com **Match type** em **Last**.
+- Janela **Rolling**, últimos 5 minutos. Avalie a cada 5 minutos.
+- Use pelo menos 1 ponto se a interface solicitar um mínimo.
+- Em **Notification Message**, cole o
+  [texto da mensagem](ec2-ebs-restarted-message.txt).
+- Deixe **Group alerts by** vazio para agrupar as máquinas que dispararem
+  juntas na mesma notificação. Resultados que chegarem em avaliações
+  diferentes podem sair em mensagens separadas.
+- Desative notificações por ausência de dados e repetição. Escolha o canal
+  de destino e confira a prévia com dados reais antes de salvar.
+
+O texto inclui nome, UserID, ID, tipo, conta e região de cada máquina.
+Nome e UserID dependem das tags da instância. A lista histórica está no
+[dashboard de stop/start](../dashboards/ec2-ebs-restarts.json).

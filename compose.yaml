@@ -17,3 +17,7 @@ services:
       OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
     volumes:
       - ./config.yaml:/config/config.yaml:ro
+      - restart-state:/var/lib/cloudwatch-signoz
+
+volumes:
+  restart-state:

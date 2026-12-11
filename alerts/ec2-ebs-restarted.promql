@@ -1,0 +1,3 @@
+max by ("cloud.account.id", "cloud.region", "host.id", "host.name", "aws.ec2.tag.UserID", "aws.ec2.instance.type") (
+  max_over_time({"aws.ec2.ebs_restart", "restart.result"="success"}[30m])
+)

@@ -1,0 +1,226 @@
+{
+  "schemaVersion": "v6",
+  "generateName": true,
+  "tags": [],
+  "spec": {
+    "display": {
+      "name": "AWS EC2 - Stop/start por créditos de I/O EBS",
+      "description": "Resultados registrados pelo coletor para a rotina das 06:10 BRT."
+    },
+    "duration": "24h",
+    "refreshInterval": "5m",
+    "variables": [
+      {
+        "kind": "ListVariable",
+        "spec": {
+          "name": "cloud.account.id",
+          "display": {
+            "name": "Conta AWS"
+          },
+          "allowAllValue": true,
+          "allowMultiple": true,
+          "sort": "none",
+          "plugin": {
+            "kind": "signoz/DynamicVariable",
+            "spec": {
+              "name": "cloud.account.id",
+              "signal": "metrics"
+            }
+          }
+        }
+      },
+      {
+        "kind": "ListVariable",
+        "spec": {
+          "name": "cloud.region",
+          "display": {
+            "name": "Região AWS"
+          },
+          "allowAllValue": true,
+          "allowMultiple": true,
+          "sort": "none",
+          "plugin": {
+            "kind": "signoz/DynamicVariable",
+            "spec": {
+              "name": "cloud.region",
+              "signal": "metrics"
+            }
+          }
+        }
+      },
+      {
+        "kind": "ListVariable",
+        "spec": {
+          "name": "host.id",
+          "display": {
+            "name": "ID da instância"
+          },
+          "allowAllValue": true,
+          "allowMultiple": true,
+          "sort": "none",
+          "plugin": {
+            "kind": "signoz/DynamicVariable",
+            "spec": {
+              "name": "host.id",
+              "signal": "metrics"
+            }
+          }
+        }
+      },
+      {
+        "kind": "ListVariable",
+        "spec": {
+          "name": "host.name",
+          "display": {
+            "name": "Nome da instância"
+          },
+          "allowAllValue": true,
+          "allowMultiple": true,
+          "sort": "none",
+          "plugin": {
+            "kind": "signoz/DynamicVariable",
+            "spec": {
+              "name": "host.name",
+              "signal": "metrics"
+            }
+          }
+        }
+      },
+      {
+        "kind": "ListVariable",
+        "spec": {
+          "name": "aws.ec2.tag.UserID",
+          "display": {
+            "name": "UserID"
+          },
+          "allowAllValue": true,
+          "allowMultiple": true,
+          "sort": "none",
+          "plugin": {
+            "kind": "signoz/DynamicVariable",
+            "spec": {
+              "name": "aws.ec2.tag.UserID",
+              "signal": "metrics"
+            }
+          }
+        }
+      },
+      {
+        "kind": "ListVariable",
+        "spec": {
+          "name": "restart.result",
+          "display": {
+            "name": "Resultado"
+          },
+          "allowAllValue": true,
+          "allowMultiple": true,
+          "sort": "none",
+          "plugin": {
+            "kind": "signoz/DynamicVariable",
+            "spec": {
+              "name": "restart.result",
+              "signal": "metrics"
+            }
+          }
+        }
+      }
+    ],
+    "panels": {
+      "restart-events": {
+        "kind": "Panel",
+        "spec": {
+          "display": {
+            "name": "Máquinas com resultado registrado",
+            "description": "Uma linha por operação concluída ou falha encerrada, com horário de Brasília."
+          },
+          "plugin": {
+            "kind": "signoz/TablePanel",
+            "spec": {
+              "visualization": {
+                "timePreference": "global_time"
+              }
+            }
+          },
+          "queries": [
+            {
+              "kind": "scalar",
+              "spec": {
+                "plugin": {
+                  "kind": "signoz/ClickHouseSQL",
+                  "spec": {
+                    "name": "A",
+                    "query": "WITH restart_events AS (\n    SELECT DISTINCT s.unix_milli AS finished_at, account_id, region,\n           instance_id, host_name, user_id, instance_type, result\n    FROM signoz_metrics.distributed_samples_v4 AS s\n    GLOBAL ANY INNER JOIN (\n        SELECT DISTINCT env, fingerprint,\n               JSONExtractString(labels, 'cloud.account.id') AS account_id,\n               JSONExtractString(labels, 'cloud.region') AS region,\n               JSONExtractString(labels, 'host.id') AS instance_id,\n               JSONExtractString(labels, 'host.name') AS host_name,\n               JSONExtractString(labels, 'aws.ec2.tag.UserID') AS user_id,\n               JSONExtractString(labels, 'restart.result') AS result,\n               JSONExtractString(labels, 'aws.ec2.instance.type') AS instance_type\n        FROM signoz_metrics.distributed_time_series_v4_1day\n        WHERE metric_name = 'aws.ec2.ebs_restart'\n          AND temporality = 'Unspecified'\n          AND unix_milli BETWEEN intDiv($start_timestamp_ms, 86400000) * 86400000 AND $end_timestamp_ms\n          AND ('__all__' IN $cloud.account.id OR account_id IN $cloud.account.id)\n          AND ('__all__' IN $cloud.region OR region IN $cloud.region)\n          AND ('__all__' IN $host.id OR instance_id IN $host.id)\n          AND ('__all__' IN $host.name OR host_name IN $host.name)\n          AND ('__all__' IN $aws.ec2.tag.UserID OR user_id IN $aws.ec2.tag.UserID)\n          AND ('__all__' IN $restart.result OR result IN $restart.result)\n    ) AS series ON s.env = series.env AND s.fingerprint = series.fingerprint\n    WHERE s.metric_name = 'aws.ec2.ebs_restart'\n      AND s.temporality = 'Unspecified'\n      AND s.unix_milli BETWEEN $start_timestamp_ms AND $end_timestamp_ms\n      AND s.value = 1 AND instance_id != ''\n)\nSELECT formatDateTime(fromUnixTimestamp64Milli(finished_at), '%Y-%m-%d %H:%i:%S', 'America/Sao_Paulo') AS finished_at_brt,\n       host_name, user_id, instance_id, account_id, region, instance_type, result\nFROM restart_events\nORDER BY finished_at DESC, account_id, region, instance_id"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      },
+      "restart-summary": {
+        "kind": "Panel",
+        "spec": {
+          "display": {
+            "name": "Total por conta, região e resultado",
+            "description": "Operações registradas e instâncias distintas no período."
+          },
+          "plugin": {
+            "kind": "signoz/TablePanel",
+            "spec": {
+              "visualization": {
+                "timePreference": "global_time"
+              }
+            }
+          },
+          "queries": [
+            {
+              "kind": "scalar",
+              "spec": {
+                "plugin": {
+                  "kind": "signoz/ClickHouseSQL",
+                  "spec": {
+                    "name": "A",
+                    "query": "WITH restart_events AS (\n    SELECT DISTINCT s.unix_milli AS finished_at, account_id, region,\n           instance_id, host_name, user_id, instance_type, result\n    FROM signoz_metrics.distributed_samples_v4 AS s\n    GLOBAL ANY INNER JOIN (\n        SELECT DISTINCT env, fingerprint,\n               JSONExtractString(labels, 'cloud.account.id') AS account_id,\n               JSONExtractString(labels, 'cloud.region') AS region,\n               JSONExtractString(labels, 'host.id') AS instance_id,\n               JSONExtractString(labels, 'host.name') AS host_name,\n               JSONExtractString(labels, 'aws.ec2.tag.UserID') AS user_id,\n               JSONExtractString(labels, 'restart.result') AS result,\n               JSONExtractString(labels, 'aws.ec2.instance.type') AS instance_type\n        FROM signoz_metrics.distributed_time_series_v4_1day\n        WHERE metric_name = 'aws.ec2.ebs_restart'\n          AND temporality = 'Unspecified'\n          AND unix_milli BETWEEN intDiv($start_timestamp_ms, 86400000) * 86400000 AND $end_timestamp_ms\n          AND ('__all__' IN $cloud.account.id OR account_id IN $cloud.account.id)\n          AND ('__all__' IN $cloud.region OR region IN $cloud.region)\n          AND ('__all__' IN $host.id OR instance_id IN $host.id)\n          AND ('__all__' IN $host.name OR host_name IN $host.name)\n          AND ('__all__' IN $aws.ec2.tag.UserID OR user_id IN $aws.ec2.tag.UserID)\n          AND ('__all__' IN $restart.result OR result IN $restart.result)\n    ) AS series ON s.env = series.env AND s.fingerprint = series.fingerprint\n    WHERE s.metric_name = 'aws.ec2.ebs_restart'\n      AND s.temporality = 'Unspecified'\n      AND s.unix_milli BETWEEN $start_timestamp_ms AND $end_timestamp_ms\n      AND s.value = 1 AND instance_id != ''\n)\nSELECT account_id, region, result, count() AS operations,\n       uniqExact(instance_id) AS instances\nFROM restart_events\nGROUP BY account_id, region, result\nORDER BY account_id, region, result"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    "layouts": [
+      {
+        "kind": "Grid",
+        "spec": {
+          "display": {
+            "title": "Stop/start por créditos de I/O EBS",
+            "collapse": {
+              "open": true
+            }
+          },
+          "items": [
+            {
+              "x": 0,
+              "y": 0,
+              "width": 12,
+              "height": 9,
+              "content": {
+                "$ref": "#/spec/panels/restart-events"
+              }
+            },
+            {
+              "x": 0,
+              "y": 9,
+              "width": 12,
+              "height": 6,
+              "content": {
+                "$ref": "#/spec/panels/restart-summary"
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

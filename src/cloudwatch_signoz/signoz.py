@@ -6,6 +6,11 @@ from typing import Iterable
 
 from .aws import METRICS, Sample
 
+OTLP_METRICS = {
+    **METRICS,
+    "EbsRestart": ("aws.ec2.ebs_restart", "1", "Result of an EC2 stop/start for low EBS credits"),
+}
+
 
 def _attr(key: str, value: str) -> dict:
     return {"key": key, "value": {"stringValue": value}}
@@ -26,6 +31,8 @@ def otlp_payload(samples: Iterable[Sample]) -> dict:
             attributes.append(_attr("aws.ec2.tag.UserID", sample.instance.user_id))
         if sample.instance.cpu_credit_mode:
             attributes.append(_attr("aws.ec2.cpu_credit_mode", sample.instance.cpu_credit_mode))
+        if sample.restart_result:
+            attributes.append(_attr("restart.result", sample.restart_result))
         grouped.setdefault(sample.metric, []).append(
             {
                 "attributes": attributes,
@@ -39,9 +46,9 @@ def otlp_payload(samples: Iterable[Sample]) -> dict:
             "scopeMetrics": [{
                 "scope": {"name": "cloudwatch-signoz", "version": "0.1.0"},
                 "metrics": [{
-                    "name": METRICS[metric][0],
-                    "description": METRICS[metric][2],
-                    "unit": METRICS[metric][1],
+                    "name": OTLP_METRICS[metric][0],
+                    "description": OTLP_METRICS[metric][2],
+                    "unit": OTLP_METRICS[metric][1],
                     "gauge": {"dataPoints": points},
                 } for metric, points in grouped.items()],
             }],
