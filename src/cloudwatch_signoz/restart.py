@@ -54,6 +54,7 @@ class EbsRestart:
         candidates = client.discover_restart_candidates()
         samples = client.collect(candidates, int(MAX_SAMPLE_AGE.total_seconds()), ("EBSIOBalance%",))
         deadline = now.replace(hour=6, minute=15, second=0, microsecond=0).isoformat()
+        eligible = queued = 0
         with db:
             for sample in samples:
                 instance = sample.instance
@@ -61,7 +62,8 @@ class EbsRestart:
                 if (sample.metric != "EBSIOBalance%" or instance.instance_type not in EBS_RESTART_TYPES
                         or not timedelta(0) <= age <= MAX_SAMPLE_AGE or not 0 <= sample.value <= 20):
                     continue
-                db.execute("""
+                eligible += 1
+                inserted = db.execute("""
                     INSERT OR IGNORE INTO restart
                     (day, account, region, instance_id, instance_type, name, user_id, phase, deadline)
                     SELECT ?, ?, ?, ?, ?, ?, ?, 'ready', ?
@@ -72,6 +74,13 @@ class EbsRestart:
                 """, (now.date().isoformat(), sample.account, sample.region, instance.instance_id,
                       instance.instance_type, instance.name, instance.user_id, deadline,
                       sample.account, sample.region, instance.instance_id))
+                queued += inserted.rowcount
+        LOG.info(
+            "ebs_restart_selection_completed day=%s account=%s region=%s candidates=%d "
+            "samples=%d eligible=%d queued=%d",
+            now.date().isoformat(), client.target.account, client.target.region,
+            len(candidates), len(samples), eligible, queued,
+        )
 
     def advance(self, db, stop: Event) -> None:
         rows = db.execute("SELECT rowid, * FROM restart WHERE finished_at IS NULL").fetchall()
