@@ -101,7 +101,7 @@ SIGNOZ_INGESTION_KEY=... .venv/bin/cloudwatch-signoz --config config.yaml --once
 Ative `ebs_restart.enabled: true` no `config.yaml` em uso. O coletor inicia a
 checagem diariamente no minuto das **06:10 BRT (UTC−03:00)**. A rotina seleciona
 instâncias em execução dos tipos `t3.micro` e `t3a.micro` com a amostra mais
-recente de `EBSIOBalance%` entre 0% e 20%, inclusive, obtida nos últimos
+recente de `EBSIOBalance%` abaixo de 40%, obtida nos últimos
 15 minutos. Novos comandos de stop só podem sair até 06:15 BRT. Se o coletor
 estiver desligado no minuto agendado, a seleção daquele dia é pulada.
 

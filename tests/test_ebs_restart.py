@@ -33,8 +33,8 @@ def test_daily_restart_resumes_after_stop_and_reports_client(tmp_path, monkeypat
     caplog.set_level(logging.INFO, logger="cloudwatch_signoz.restart")
     candidates = [
         Sample("123", "sa-east-1", Instance("i-ok", "t3a.micro", name="customer-host", user_id="customer"),
-               20, now, "EBSIOBalance%"),
-        Sample("123", "sa-east-1", Instance("i-high", "t3.micro"), 20.1, now, "EBSIOBalance%"),
+               39.9, now, "EBSIOBalance%"),
+        Sample("123", "sa-east-1", Instance("i-high", "t3.micro"), 40, now, "EBSIOBalance%"),
         Sample("123", "sa-east-1", Instance("i-large", "t3.small"), 0, now, "EBSIOBalance%"),
         Sample("123", "sa-east-1", Instance("i-stale", "t3.micro"), 0,
                now - timedelta(minutes=16), "EBSIOBalance%"),

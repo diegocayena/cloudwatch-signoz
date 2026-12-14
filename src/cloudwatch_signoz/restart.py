@@ -60,7 +60,7 @@ class EbsRestart:
                 instance = sample.instance
                 age = datetime.now(timezone.utc) - sample.timestamp
                 if (sample.metric != "EBSIOBalance%" or instance.instance_type not in EBS_RESTART_TYPES
-                        or not timedelta(0) <= age <= MAX_SAMPLE_AGE or not 0 <= sample.value <= 20):
+                        or not timedelta(0) <= age <= MAX_SAMPLE_AGE or not 0 <= sample.value < 40):
                     continue
                 eligible += 1
                 inserted = db.execute("""

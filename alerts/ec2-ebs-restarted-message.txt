@@ -1,4 +1,4 @@
-Stop/start concluído por saldo de créditos de I/O do EBS de 20% ou menos.
+Stop/start concluído por saldo de créditos de I/O do EBS abaixo de 40%.
 Host: $host.name
 UserID: $aws.ec2.tag.UserID
 Instância: $host.id ($aws.ec2.instance.type)
